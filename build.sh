@@ -14,7 +14,7 @@ if [[ ! -f third_party/imgui/imgui.cpp ]]; then
 fi
 git -C third_party/imgui rev-parse HEAD
 cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=toolchain-mingw.cmake -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release --parallel 2
+cmake --build build --config Release --target probe_d3d11 --parallel 2
 file build/probe_d3d11.exe
 x86_64-w64-mingw32-objdump -p build/probe_d3d11.exe | grep 'DLL Name'
 sha256sum build/probe_d3d11.exe
