@@ -15,6 +15,18 @@ jobs:
           sudo apt-get install -y g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64 cmake git file
       - name: Build and inspect
         run: bash build.sh
+      - name: Build memprobe
+        run: |
+          set -o pipefail
+          cmake --build build --config Release --target memprobe --parallel 2 2>&1 | tee -a logs/build.log
+      - name: Inspect memprobe
+        run: |
+          set -o pipefail
+          {
+            file build/memprobe.exe
+            x86_64-w64-mingw32-objdump -p build/memprobe.exe | grep 'DLL Name'
+            sha256sum build/memprobe.exe
+          } 2>&1 | tee -a logs/build.log
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
@@ -22,5 +34,6 @@ jobs:
           name: Windows-x64
           path: |
             build/probe_d3d11.exe
+            build/memprobe.exe
             logs/build.log
           if-no-files-found: warn
