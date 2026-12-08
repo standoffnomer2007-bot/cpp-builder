@@ -1,0 +1,3 @@
+LIBRARY emptydll
+EXPORTS
+    DummyExport

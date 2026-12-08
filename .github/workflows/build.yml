@@ -13,27 +13,85 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64 cmake git file
-      - name: Build and inspect
-        run: bash build.sh
-      - name: Build memprobe
+      - name: Configure and build all targets
+        shell: bash
         run: |
           set -o pipefail
-          cmake --build build --config Release --target memprobe --parallel 2 2>&1 | tee -a logs/build.log
-      - name: Inspect memprobe
+          mkdir -p logs
+          bash build.sh 2>&1 | tee logs/build.log
+      - name: Inspect PE architecture, imports, exports and hashes
+        shell: bash
         run: |
-          set -o pipefail
-          {
-            file build/memprobe.exe
-            x86_64-w64-mingw32-objdump -p build/memprobe.exe | grep 'DLL Name'
-            sha256sum build/memprobe.exe
-          } 2>&1 | tee -a logs/build.log
+          set -euo pipefail
+          mkdir -p logs
+          binaries=(build/probe_d3d11.exe build/memprobe.exe build/emptydll.dll build/pluginhost.exe build/moduleprobe.exe)
+          for binary in "${binaries[@]}"; do
+            kind=$(file "$binary")
+            printf '%s\n' "$kind" | tee -a logs/build.log
+            [[ "$kind" == *PE32+* && "$kind" == *x86-64* ]]
+            dump="logs/$(basename "$binary").objdump.txt"
+            x86_64-w64-mingw32-objdump -p "$binary" > "$dump"
+            grep 'DLL Name' "$dump" | tee -a logs/build.log
+            if grep -Ei 'DLL Name: (libgcc_s|libstdc\+\+|libwinpthread)' "$dump"; then
+              echo "Unexpected external MinGW runtime" >&2
+              exit 1
+            fi
+          done
+          grep -E '[[:space:]]DummyExport$' logs/emptydll.dll.objdump.txt | tee -a logs/build.log
+          sha256sum "${binaries[@]}" | tee SHA256SUMS.txt | tee -a logs/build.log
+          stat -c '%n %s bytes' "${binaries[@]}" | tee -a logs/build.log
       - name: Upload results
-        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Windows-x64
           path: |
             build/probe_d3d11.exe
             build/memprobe.exe
-            logs/build.log
+            build/emptydll.dll
+            build/pluginhost.exe
+            build/moduleprobe.exe
+            SHA256SUMS.txt
+            logs/
+          if-no-files-found: error
+      - name: Upload failure logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Build-diagnostics
+          path: logs/
           if-no-files-found: warn
+  smoke-windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Windows-x64
+          path: artifact
+      - name: Validate SHA256
+        shell: pwsh
+        run: |
+          Push-Location artifact
+          try {
+            foreach ($line in Get-Content SHA256SUMS.txt) {
+              $parts = $line -split '\s+', 2
+              $actual = (Get-FileHash -Algorithm SHA256 $parts[1]).Hash
+              if ($actual -ne $parts[0]) { throw "Hash mismatch: $($parts[1])" }
+              Write-Host "SHA256 OK: $($parts[1]) $actual"
+            }
+          } finally { Pop-Location }
+      - name: Load and call test DLL in own process
+        shell: pwsh
+        run: |
+          $dll = (Resolve-Path artifact/build/emptydll.dll).Path
+          $output = & ./artifact/build/pluginhost.exe $dll
+          $code = $LASTEXITCODE
+          $output | Write-Host
+          if ($code -ne 0 -or ($output -join "\n") -notmatch 'DummyExport called' -or ($output -join "\n") -notmatch 'Status: OK') { exit 1 }
+      - name: Enumerate modules in own process
+        shell: pwsh
+        run: |
+          $output = & ./artifact/build/moduleprobe.exe
+          $code = $LASTEXITCODE
+          $output | Write-Host
+          if ($code -ne 0 -or ($output -join "\n") -notmatch 'moduleprobe\.exe' -or ($output -join "\n") -notmatch 'Status: OK') { exit 1 }

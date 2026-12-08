@@ -24,3 +24,18 @@ target_compile_definitions(memprobe PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN
 if(MINGW)
   target_link_options(memprobe PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+
+# In-process plugin and module diagnostics.
+add_library(emptydll SHARED emptydll.cpp emptydll.def)
+set_target_properties(emptydll PROPERTIES PREFIX "" OUTPUT_NAME "emptydll")
+add_executable(pluginhost pluginhost.cpp)
+add_executable(moduleprobe moduleprobe.cpp)
+foreach(target IN ITEMS emptydll pluginhost moduleprobe)
+  target_compile_definitions(${target} PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+  if(MINGW)
+    target_link_options(${target} PRIVATE -static -static-libgcc -static-libstdc++)
+  endif()
+endforeach()
+if(MINGW)
+  target_link_options(pluginhost PRIVATE -municode)
+endif()
