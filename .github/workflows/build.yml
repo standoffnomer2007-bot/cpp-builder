@@ -1,0 +1,26 @@
+name: Windows x64 D3D11 probe
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MinGW
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64 cmake git file
+      - name: Build and inspect
+        run: bash build.sh
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windows-x64
+          path: |
+            build/probe_d3d11.exe
+            logs/build.log
+          if-no-files-found: warn
