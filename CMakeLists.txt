@@ -18,3 +18,9 @@ target_link_libraries(probe_d3d11 PRIVATE d3d11 dxgi d3dcompiler dwmapi user32 g
 if(MINGW)
   target_link_options(probe_d3d11 PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+
+add_executable(memprobe memprobe.cpp)
+target_compile_definitions(memprobe PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+if(MINGW)
+  target_link_options(memprobe PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
